@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Danané Go</title>
+<link rel="manifest" href="/manifest/client.webmanifest"><meta name="theme-color" content="#0F4A3A"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet"><style>
+:root{--ink:#16211C;--forest:#0F4A3A;--taxi:#F6B100;--chalk:#FAF8F2;--card:#fff;--line:#E3DFD3;--red:#C8442B;--mute:#6B7770}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif;background:var(--chalk);color:var(--ink)}
+header{background:var(--forest);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header b{font-size:20px;font-weight:800;letter-spacing:-.3px}header b i{font-style:normal;color:var(--taxi)}header span{margin-left:auto;font-size:14px;opacity:.9}
+main{max-width:860px;margin:0 auto;padding:16px}
+h2{font-size:22px;margin:8px 0 12px;font-weight:800}h3{margin:0 0 6px;font-size:17px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 12px}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid #cfcabb;border-radius:8px;font:inherit;background:#fff}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid var(--taxi);outline-offset:1px}
+button{font:inherit;font-weight:600;padding:10px 16px;border:0;border-radius:8px;background:var(--forest);color:#fff;cursor:pointer}
+button.y{background:var(--taxi);color:var(--ink)}button.g{background:#fff;color:var(--ink);border:1px solid #cfcabb}button.r{background:var(--red)}button.sm{padding:6px 12px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 140px}.row>button{flex:0 0 auto}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}.tabs button{background:#fff;color:var(--ink);border:1px solid var(--line)}.tabs button.on{background:var(--ink);color:#fff}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;background:#E8EFEA;color:var(--forest)}
+.tag.w{background:#FFF1C9;color:#7A5600}.tag.x{background:#F8DDD6;color:var(--red)}
+.av{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#ddd;flex:0 0 48px}
+.who{display:flex;gap:10px;align-items:center;margin:8px 0}.mute{color:var(--mute);font-size:14px}
+.imgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.imgs img{width:100%;border-radius:8px;border:1px solid var(--line)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px;z-index:10}
+.modal>div{background:var(--chalk);border-radius:12px;padding:16px;max-width:720px;width:100%}
+.err{color:var(--red);font-weight:600;margin:8px 0}.ok{color:var(--forest);font-weight:600}
+.hero{background:var(--forest);color:#fff;border-radius:12px;padding:20px;margin-bottom:14px}.hero h1{margin:0 0 4px;font-size:28px;font-weight:800}.hero p{margin:0;opacity:.9}
+a{color:var(--forest);font-weight:600}
+header em{font-style:normal;background:var(--taxi);color:var(--ink);font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px}.foot{margin-top:18px;font-size:14px;color:var(--mute)}.foot a{margin-right:12px}
+</style></head>
+<body><header><b>Danané<i> Go</i></b><em id="site"></em><span id="who"></span></header><main id="app"></main>
+<script>const ROLE='user';</script><script>
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='t_'+ROLE;let token=localStorage[KEY]||'', me=null, poll=null, watch=null, holdRefresh=false;
+const ST={new:['En attente','w'],priced:['À payer','w'],paid:['Payée','' ],assigned:['Taxi choisi',''],accepted:['Taxi en route',''],picked:['En cours',''],done:['Terminée',''],cancelled:['Annulée','x']};
+const tag=s=>`<span class="tag ${ST[s][1]}">${ST[s][0]}</span>`;
+async function api(p,m='GET',b){const r=await fetch('/api'+p,{method:m,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(r.status===401&&token){logout();}if(!r.ok)throw new Error(j.error||'Erreur');return j}
+function logout(){try{fetch('/api/logout',{method:'POST',headers:{Authorization:'Bearer '+token}})}catch{}Notif.stop();if(typeof Sos!=='undefined')Sos.stop();localStorage.removeItem(KEY);token='';me=null;clearInterval(poll);if(watch)navigator.geolocation.clearWatch(watch);watch=null;$('#who').textContent='';authView()}
+function img(file,max=900){return new Promise((ok,ko)=>{if(!file)return ok(null);const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.72))};i.onerror=ko;i.src=r.result};r.onerror=ko;r.readAsDataURL(file)})}
+const here=()=>new Promise(r=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>r({lat:p.coords.latitude,lng:p.coords.longitude}),()=>r(null),{enableHighAccuracy:true,timeout:10000}):r(null));
+const map=(lat,lng)=>lat!=null?`<a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${lat},${lng}">Voir sur la carte</a>`:'<span class="mute">Position GPS non partagée</span>';
+const money=n=>(n||0).toLocaleString('fr-FR')+' F';
+
+
+let VIEW=null,refresh=()=>{};
+const META={user:['Un taxi ou une course à Danané','Demandez un taxi, ou faites acheter et livrer ce dont vous avez besoin.','Client'],
+driver:['Espace taximètre','Recevez les courses que l’administrateur vous envoie.','Taximètre'],
+partner:['Espace partenaire','Recevez des commandes de clients de Danané, sans jamais partager vos coordonnées.','Partenaire'],
+admin:['Administration','Accès réservé à l’administrateur.','Administrateur']};
+function authView(mode='login'){
+  const m=META[ROLE];if(ROLE=='admin')mode='login';
+  $('#app').innerHTML=`<div class="hero"><h1>${m[0]}</h1><p>${m[1]}</p></div>
+  ${ROLE=='admin'?'':`<div class="tabs"><button class="${mode=='login'?'on':''}" onclick="authView('login')">Connexion</button><button class="${mode=='reg'?'on':''}" onclick="authView('reg')">Créer un compte</button></div>`}
+  <div class="card" id="box"></div>${ROLE=='admin'?'':`<div class="foot">${ROLE!='user'?'<a href="/">Espace client</a>':''}${ROLE!='driver'?'<a href="/taximetre">Espace taximètre</a>':''}${ROLE!='partner'?'<a href="/partenaire">Espace partenaire</a>':''}</div>`}`;
+  if(mode=='forgot'&&ROLE!='admin'){PwReset.view();return}
+  if(mode=='login'){$('#box').innerHTML=`<label>Numéro de téléphone</label><input id="phone" type="tel" inputmode="numeric" maxlength="10" data-k="tel" placeholder="10 chiffres" autocomplete="username"><label>Mot de passe</label><input id="pw" type="password" autocomplete="current-password"><div class="err" id="e"></div><button onclick="login()">Se connecter</button>${ROLE=='admin'?'':`<p class="mute" style="margin-top:14px"><a href="#" onclick="authView('forgot');return false">Mot de passe oublié ?</a></p>`}<p class="mute" style="margin-top:${ROLE=='admin'?14:6}px"><a href="#" onclick="Account.qrShow();return false">📷 Se connecter avec un QR code</a></p>`;return}
+  $('#box').innerHTML=`<label>Nom complet</label><input id="name" data-k="nom" autocapitalize="words" placeholder="Lettres uniquement"><label>Numéro de téléphone</label><input id="phone" type="tel" inputmode="numeric" maxlength="10" data-k="tel" placeholder="10 chiffres"><label>Mot de passe (6 caractères minimum)</label><input id="pw" type="password">
+  <label>Quartier</label><input id="quartier"><label>Lieu connu près de chez vous</label><input id="landmark" placeholder="Ex : à côté du marché, derrière la mosquée">
+  ${ROLE=='partner'?`<label>Nom de votre activité</label><input id="biz" data-k="nom" autocapitalize="words" placeholder="Lettres uniquement"><label>Ce que vous proposez</label><input id="service" placeholder="Ex : vente d’attiéké et poisson, pharmacie…">`:''}
+  ${ROLE=='user'?'':`<p class="mute">Votre compte sera activé après vérification par l’administrateur.</p><label>Photo de vous (visage visible)</label><input id="photo" type="file" accept="image/*"><label>Pièce d’identité : recto</label><input id="front" type="file" accept="image/*"><label>Pièce d’identité : verso</label><input id="back" type="file" accept="image/*">`}
+  <div class="err" id="e"></div><button onclick="register()">Créer mon compte</button>`}
+async function login(){try{checkTel('phone');const j=await api('/login','POST',{role:ROLE,phone:$('#phone').value,password:$('#pw').value});token=j.token;localStorage[KEY]=token;start()}catch(e){$('#e').textContent=e.message}}
+async function register(){try{checkNom('name','Le nom');checkTel('phone');if($('#biz'))checkNom('biz','Le nom de l’activité');const g=id=>$('#'+id)?.value||'',f=id=>$('#'+id)?.files[0];$('#e').textContent='Envoi en cours…';
+  const j=await api('/register','POST',{role:ROLE,name:g('name'),phone:g('phone'),password:g('pw'),quartier:g('quartier'),landmark:g('landmark'),business_name:g('biz'),service:g('service'),photo:await img(f('photo'),500),id_front:await img(f('front')),id_back:await img(f('back'))});
+  $('#box').innerHTML=j.pending?`<h3>Demande envoyée</h3><p>L’administrateur va vérifier vos documents. Vous pourrez vous connecter dès que votre compte sera validé.</p><button onclick="authView()">Retour à la connexion</button>`:`<h3>Compte créé</h3><button onclick="authView()">Se connecter</button>`}catch(e){$('#e').textContent=e.message}}
+async function start(){try{me=await api('/me')}catch{return authView()}
+  if(me.role!==ROLE){logout();return}
+  $('#who').innerHTML=`${esc(me.name)} · <a href="#" style="color:#fff" onclick="Account.menu();return false">Mon compte</a> · <a href="#" style="color:#fff" onclick="logout();return false">Quitter</a>`;
+  VIEW();Notif.start();if(typeof Sos!=='undefined')Sos.start();clearInterval(poll);poll=setInterval(()=>{if(!holdRefresh)refresh()},8000)}
+
+const CAP=s=>s.toLowerCase().replace(/(^|\s)(\p{L})/gu,(m,a,c)=>a+c.toUpperCase());
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset&&t.dataset.k;if(!k)return;const old=t.value,p=t.selectionStart;
+  let v=k=='tel'?old.replace(/\D/g,'').slice(0,10):CAP(old.replace(/[^\p{L} ]/gu,'').replace(/^ +/,'').replace(/ {2,}/g,' '));
+  if(v!==old){t.value=v;const n=Math.max(0,Math.min(v.length,p-(old.length-v.length)));try{t.setSelectionRange(n,n)}catch{}}});
+const checkTel=id=>{if(!/^\d{10}$/.test($('#'+id).value))throw new Error('Le numéro doit contenir exactement 10 chiffres')};
+const checkNom=(id,l)=>{if(!/^\p{L}+( \p{L}+)*$/u.test($('#'+id).value.trim()))throw new Error(l+' : lettres uniquement')};
+function boot(v){VIEW=v;$('#site').textContent=META[ROLE][2];document.title='Danané Go · '+META[ROLE][2];token?start():authView()}
+</script>
+<script src="/notif.js"></script>
+<script src="/account.js"></script>
+<script src="/pwreset.js"></script>
+<script src="/course.js"></script>
+<script>
+
+async function userView(){
+  const ps=await api('/partners');
+  $('#app').innerHTML=`<div class="card"><h2>Que voulez-vous ?</h2><div class="tabs"><button id="bt" class="on" onclick="uType('taxi')">Un taxi</button><button id="bo" onclick="uType('order')">Acheter et livrer</button></div>
+  <label>Où êtes-vous ?</label><input id="pickup" value="${esc(me.quartier+' - '+me.landmark)}"><div class="row"><button class="g sm" onclick="gps()">Partager ma position</button><span class="mute" id="gp"></span></div>
+  <label id="dl">Où allez-vous ?</label><input id="dest">
+  <div id="ord" hidden><label>Chez quel partenaire ? (facultatif)</label><select id="pid"><option value="">Choisi par l’équipe</option>${ps.map(p=>`<option value="${p.id}">${esc(p.business_name)} (${esc(p.quartier)})</option>`).join('')}</select>
+  <label>Votre commande</label><textarea id="details" rows="3" placeholder="Ex : attiéké 100 F, poisson 1000 F chez la vendeuse Y"></textarea></div>
+  <div class="err" id="e"></div><button class="y" onclick="send()">Envoyer ma demande</button></div><h2>Mes demandes</h2><div id="list"></div>`;
+  window.utype='taxi';window.pos=null;refresh=loadUser;loadUser();gps()}
+function uType(t){utype=t;$('#bt').className=t=='taxi'?'on':'';$('#bo').className=t=='order'?'on':'';$('#ord').hidden=t!='order';$('#dl').textContent=t=='taxi'?'Où allez-vous ?':'Adresse de livraison (si différente)'}
+async function gps(){pos=await here();$('#gp').textContent=pos?'Position enregistrée ✓':'Position non disponible'; if(pos)api('/location','POST',pos).catch(()=>{})}
+async function send(){try{await api('/requests','POST',{type:utype,pickup:$('#pickup').value,dest:$('#dest').value,details:$('#details')?.value,partner_id:$('#pid')?.value||null,...(pos||{})});$('#e').textContent='';$('#dest').value='';if($('#details'))$('#details').value='';loadUser()}catch(e){$('#e').textContent=e.message}}
+async function loadUser(){const rs=await api('/requests');$('#list').innerHTML=rs.map(r=>`<div class="card"><div class="row"><h3>${r.type=='taxi'?'Taxi':'Commande'} #${r.id}</h3>${tag(r.status)}</div>
+  <div class="mute">${esc(r.pickup)}${r.dest?' → '+esc(r.dest):''}</div>${r.details?`<p>${esc(r.details)}</p>`:''}
+  ${r.driver?`<div class="who"><img class="av" src="${esc(r.driver.photo)}"><div><b>${esc(r.driver.name)}</b><br><span class="mute">Votre taximètre</span></div></div>`:''}
+  ${r.total?`<p>Courses/achats : ${money(r.items_total)} · Livraison : ${money(r.delivery_fee)}<br><b>Total à payer : ${money(r.total)}</b> ${r.paid?'<span class="ok">Payé ✓</span>':''}</p>`:''}
+  ${r.status=='priced'&&!r.paid?`<button class="y" onclick="pay(${r.id})">Payer ${money(r.total)}</button> `:''}
+  ${r.driver&&['assigned','accepted','picked'].includes(r.status)?`<button class="y sm" onclick="openCourse(${r.id})">Suivre mon taxi · Messages${r.unread?` (${r.unread} non lu${r.unread>1?'s':''})`:''}</button> `:''}${r.driver&&['accepted','picked'].includes(r.status)?`<button class="g sm" onclick="Account.courseQr(${r.id})">📱 Mon QR</button> `:''}${r.status=='done'&&r.driver?(r.review?`<span class="mute">Votre note : ${stars(r.review.note)}</span> `:`<button class="y sm" onclick="rateModal(${r.id})">Noter la course</button> `):''}
+  ${['new','priced'].includes(r.status)?`<button class="g sm" onclick="api('/requests/${r.id}/cancel','POST').then(loadUser)">Annuler</button>`:''}</div>`).join('')||'<p class="mute">Aucune demande pour le moment.</p>'}
+async function pay(id){if(!confirm('Confirmer le paiement ?'))return;await api('/requests/'+id+'/pay','POST',{method:'mobile_money'});loadUser()}
+
+
+boot(userView);
+</script></body></html>
